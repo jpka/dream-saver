@@ -5,6 +5,10 @@ import * as THREE from 'three';
 
 export const EMOTES = ['👋', '❤️', '😂', '🎉', '😮', '💤'];
 
+// Name labels and emotes live on their own layer, so a scene that renders at a low resolution
+// can still draw them crisply on top.
+export const OVERLAY_LAYER = 1;
+
 const ROOM = { minX: -10, maxX: 10, minZ: -7, maxZ: 7 };
 const PLAYER_R = 0.4;
 const BALL_R = 0.45;
@@ -16,7 +20,7 @@ const UP = new THREE.Vector3(0, 1, 0);
 // ---------------------------------------------------------------------------
 // Procedural textures (no image assets to ship)
 
-function canvasTexture(w, h, draw, repeat) {
+export function canvasTexture(w, h, draw, repeat) {
   const c = document.createElement('canvas');
   c.width = w;
   c.height = h;
@@ -31,7 +35,7 @@ function canvasTexture(w, h, draw, repeat) {
   return tex;
 }
 
-function seeded(seed) {
+export function seeded(seed) {
   return () => {
     seed = (seed * 16807) % 2147483647;
     return (seed - 1) / 2147483646;
@@ -144,21 +148,21 @@ function sharedGeometry() {
 }
 
 const angleLerp = (a, b, t) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * t;
-const damp = (rate, dt) => 1 - Math.exp(-rate * dt);
+export const damp = (rate, dt) => 1 - Math.exp(-rate * dt);
 
+// The cozy room. Other scenes extend this class: the simulation (players, ball, camera) is
+// shared, and a scene replaces the build*, avatar, texture and render methods.
 export class World {
+  static id = 'cozy';
+  static label = 'Cozy room';
+
   constructor(renderer) {
     this.renderer = renderer;
-    renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFShadowMap;
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.15;
+    this.room = ROOM;
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x15102a);
-    this.scene.fog = new THREE.Fog(0x15102a, 24, 48);
-
     this.camera = new THREE.PerspectiveCamera(48, 16 / 9, 0.1, 100);
+    this.camera.layers.enable(OVERLAY_LAYER);
     this.camera.position.set(0, 10, 17);
     this.camLook = new THREE.Vector3(0, 0.5, -1);
     this.camera.lookAt(this.camLook);
@@ -169,10 +173,58 @@ export class World {
     this.effects = [];
     this.emoteTextures = new Map();
 
+    this.setupRenderer();
     this.buildRoom();
     this.buildLights();
     this.buildBall();
     this.buildFireflies();
+  }
+
+  setupRenderer() {
+    const r = this.renderer;
+    r.shadowMap.enabled = true;
+    r.shadowMap.type = THREE.PCFShadowMap;
+    r.toneMapping = THREE.ACESFilmicToneMapping;
+    r.toneMappingExposure = 1.15;
+    this.scene.background = new THREE.Color(0x15102a);
+    this.scene.fog = new THREE.Fog(0x15102a, 24, 48);
+  }
+
+  // Takes over the players, ball and camera of the scene being switched away from.
+  adopt(old) {
+    for (const p of old.players.values()) {
+      if (p.leaving) continue;
+      this.addPlayer(p);
+      const q = this.players.get(p.id);
+      q.pos.copy(p.pos);
+      q.pos.y = 0;
+      this.resolve(q.pos, PLAYER_R);
+      q.root.position.copy(q.pos);
+      q.input = { ...p.input };
+      q.facing = p.facing;
+    }
+    this.ball.pos.copy(old.ball.pos);
+    this.ball.vel.copy(old.ball.vel);
+    this.resolve(this.ball.pos, BALL_R);
+    this.camera.position.copy(old.camera.position);
+    this.camLook.copy(old.camLook);
+    this.camera.lookAt(this.camLook);
+    this.time = old.time;
+  }
+
+  dispose() {
+    const seen = new Set();
+    const free = (x) => { if (x && !seen.has(x)) { seen.add(x); x.dispose(); } };
+    this.scene.traverse((o) => {
+      free(o.geometry);
+      for (const m of [].concat(o.material || [])) {
+        for (const v of Object.values(m)) if (v?.isTexture) free(v);
+        for (const u of Object.values(m.uniforms || {})) if (u.value?.isTexture) free(u.value);
+        free(m);
+      }
+    });
+    for (const t of this.emoteTextures.values()) free(t);
+    for (const k of Object.keys(shared)) delete shared[k];
   }
 
   // -------------------------------------------------------------------------
@@ -200,6 +252,7 @@ export class World {
 
   buildRoom() {
     const s = this.scene;
+    const ROOM = this.room;
     const W = ROOM.maxX - ROOM.minX;
     const D = ROOM.maxZ - ROOM.minZ;
 
@@ -373,6 +426,8 @@ export class World {
     this.scene.add(this.fireflies);
   }
 
+  get supportsShadows() { return true; }
+
   setShadows(on) {
     this.renderer.shadowMap.enabled = on;
     this.sun.castShadow = on;
@@ -384,8 +439,21 @@ export class World {
   // -------------------------------------------------------------------------
   // Players
 
-  addPlayer({ id, name, color }) {
-    if (this.players.has(id)) return;
+  makeLabelTexture(name, color) {
+    return labelTexture(name, color);
+  }
+
+  makeEmoteTexture(emoji) {
+    return canvasTexture(128, 128, (g) => {
+      g.font = '96px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillText(emoji, 64, 72);
+    });
+  }
+
+  // Returns { root, body }: root follows the player, body turns and bobs.
+  buildAvatar({ color }) {
     const g = sharedGeometry();
     const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.5 });
 
@@ -407,11 +475,26 @@ export class World {
       pupil.position.set(side * 0.11, 1.42, 0.31);
       body.add(eye, pupil);
     }
+    return { root, body };
+  }
 
-    const label = new THREE.Sprite(new THREE.SpriteMaterial({ map: labelTexture(name, color), depthTest: false, transparent: true }));
+  // Animates the avatar for this frame. speed01 is 0 standing still, 1 at full run.
+  poseAvatar(p, speed01) {
+    const bob = p.grounded ? Math.abs(Math.sin(p.walk)) * speed01 * 0.12 : 0;
+    p.body.rotation.z = p.grounded ? Math.sin(p.walk) * 0.08 * speed01 : 0;
+    p.body.position.y = bob;
+    p.body.scale.set(1 - p.squash * 0.5, 1 + p.squash, 1 - p.squash * 0.5);
+  }
+
+  addPlayer({ id, name, color }) {
+    if (this.players.has(id)) return;
+    const { root, body } = this.buildAvatar({ id, name, color });
+
+    const label = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.makeLabelTexture(name, color), depthTest: false, transparent: true }));
     label.scale.set(2.0, 0.5, 1);
     label.position.y = 2.15;
     label.renderOrder = 10;
+    label.layers.set(OVERLAY_LAYER);
     root.add(label);
 
     const spawn = this.findSpawn();
@@ -425,6 +508,10 @@ export class World {
       input: { x: 0, y: 0 }, jumpBuffer: 0,
       facing: Math.PI, walk: 0, squash: 0, appear: 0, leaving: false,
     });
+  }
+
+  disposeAvatar(p) {
+    p.root.traverse((o) => { if (o.isSprite) { o.material.map.dispose(); o.material.dispose(); } });
   }
 
   removePlayer(id) {
@@ -451,16 +538,10 @@ export class World {
     const p = this.players.get(id);
     const emoji = EMOTES[index];
     if (!p || !emoji) return;
-    if (!this.emoteTextures.has(emoji)) {
-      this.emoteTextures.set(emoji, canvasTexture(128, 128, (g) => {
-        g.font = '96px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
-        g.textAlign = 'center';
-        g.textBaseline = 'middle';
-        g.fillText(emoji, 64, 72);
-      }));
-    }
+    if (!this.emoteTextures.has(emoji)) this.emoteTextures.set(emoji, this.makeEmoteTexture(emoji));
     const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.emoteTextures.get(emoji), depthTest: false, transparent: true }));
     sprite.renderOrder = 11;
+    sprite.layers.set(OVERLAY_LAYER);
     this.scene.add(sprite);
     this.effects.push({ sprite, player: p, age: 0 });
     if (index === 0 || index === 3) p.squash = -0.25;
@@ -485,6 +566,7 @@ export class World {
 
   // Pushes a circle out of walls and furniture. Returns the last contact normal (x, z) or null.
   resolve(pos, r) {
+    const ROOM = this.room;
     let normal = null;
     if (pos.x < ROOM.minX + r) { pos.x = ROOM.minX + r; normal = [1, 0]; }
     if (pos.x > ROOM.maxX - r) { pos.x = ROOM.maxX - r; normal = [-1, 0]; }
@@ -537,7 +619,7 @@ export class World {
         p.appear -= dt * 4;
         if (p.appear <= 0) {
           this.scene.remove(p.root);
-          p.root.traverse((o) => { if (o.isSprite) { o.material.map.dispose(); o.material.dispose(); } });
+          this.disposeAvatar(p);
           this.players.delete(id);
           continue;
         }
@@ -596,13 +678,10 @@ export class World {
       if (speed > 0.3) p.facing = angleLerp(p.facing, Math.atan2(p.vel.x, p.vel.z), damp(14, dt));
       p.walk += speed * dt * 3.2;
       p.squash += (0 - p.squash) * damp(10, dt);
-      const bob = p.grounded ? Math.abs(Math.sin(p.walk)) * Math.min(speed / SPEED, 1) * 0.12 : 0;
       p.root.position.set(p.pos.x, p.pos.y, p.pos.z);
       p.root.scale.setScalar(Math.max(0.001, easeOutBack(p.appear)));
       p.body.rotation.y = p.facing;
-      p.body.rotation.z = p.grounded ? Math.sin(p.walk) * 0.08 * Math.min(speed / SPEED, 1) : 0;
-      p.body.position.y = bob;
-      p.body.scale.set(1 - p.squash * 0.5, 1 + p.squash, 1 - p.squash * 0.5);
+      this.poseAvatar(p, Math.min(speed / SPEED, 1), dt);
     }
 
     for (let i = this.effects.length - 1; i >= 0; i--) {

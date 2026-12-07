@@ -59,6 +59,23 @@ stream, use `/tv?mode=mjpeg`. The host page lists every TV and which mode it is 
 Direct Cast support (a "Cast" button with no laptop) needs a registered Google Cast receiver app,
 which is a later step.
 
+## Scenes
+
+Pick the scene in the host page's settings. The choice is remembered on the host, and
+`/host?scene=cozy` or `/host?scene=courtyard` picks one from the address. Switching keeps every
+player where they were.
+
+- **Night courtyard** (default): a present-day stone courtyard at night, drawn the way late
+  PlayStation games drew their rooms, after the Vagrant Story pattern in patterns-garden. It renders
+  at 240 lines and enlarges by whole pixels, with vertices snapped to the pixel grid, affine
+  (warping) textures, 64×64 tiles in 16 colours, light baked into the vertex colours, depth fog, and
+  15-bit colour with an ordered dither. People are rigid low-poly pieces with painted faces. Names
+  and emotes are drawn on top at full resolution, so they stay readable on a TV.
+- **Cozy room**: the original smooth, shadowed living room.
+
+To add a scene, extend `World` and override the `build*`, avatar and `render` methods (see
+`public/courtyard.js`), then add it to `SCENES` in `public/host.js`.
+
 ## Notes and limits
 
 - **Keep the host page in front.** The room is rendered there, and browsers pause hidden tabs. The
@@ -68,7 +85,8 @@ which is a later step.
 - To see the room fullscreen on the host, tap the button in the corner of the view, double-click
   it, or press F. This changes only how the picture is shown, so the TVs aren't affected. On
   Android the phone also switches to landscape.
-- On the host page you can lower the resolution or turn off shadows if the phone gets hot. A
+- On the host page you can lower the resolution or, in the cozy room, turn off shadows if the phone
+  gets hot. The courtyard has no real-time shadows and is the lighter of the two. A
   mid-range phone handles 720p at 30 fps.
 - The controller also works from a laptop keyboard: WASD or the arrow keys to move, Space to jump,
   1–6 for emotes.
@@ -77,7 +95,8 @@ which is a later step.
 
 - `server.js`: static files, the `/info` and `/qr.svg` endpoints, and the WebSocket hub that
   relays input and WebRTC signaling
-- `public/world.js`: the room, avatars, physics, beach ball and camera
+- `public/world.js`: the simulation (avatars, physics, ball, camera) and the cozy room
+- `public/courtyard.js`: the night courtyard: painted tiles, baked light and the console-style renderer
 - `public/host.js`: render loop, HUD overlay, WebRTC/JPEG streaming to TVs
 - `public/tv.js`: receiver. It's written in older JavaScript on purpose, for old smart-TV
   browsers.

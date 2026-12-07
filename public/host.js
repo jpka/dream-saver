@@ -2,7 +2,11 @@
 
 import * as THREE from 'three';
 import { World } from './world.js';
+import { CourtyardWorld } from './courtyard.js';
 
+// The first scene is the default.
+const SCENES = [CourtyardWorld, World];
+const SCENE_KEY = 'dream-saver-scene';
 const RESOLUTIONS = { 540: [960, 540], 720: [1280, 720], 1080: [1920, 1080] };
 const MJPEG_INTERVAL_MS = 90;
 const $ = (id) => document.getElementById(id);
@@ -14,7 +18,23 @@ const canvas = $('view');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(1);
 renderer.autoClear = false;
-const world = new World(renderer);
+let world = null;
+
+function setScene(id) {
+  const Scene = SCENES.find((S) => S.id === id) || SCENES[0];
+  if (world?.constructor === Scene) return;
+  const old = world;
+  world = new Scene(renderer);
+  if (old) {
+    world.adopt(old);
+    old.dispose();
+  }
+  $('scene').value = Scene.id;
+  $('shadows').disabled = !world.supportsShadows;
+  world.setShadows($('shadows').checked);
+  try { localStorage.setItem(SCENE_KEY, Scene.id); } catch {}
+  hud.dirty = true;
+}
 
 // HUD drawn into the picture itself, since the TV only ever sees the stream.
 const hud = {
@@ -392,12 +412,17 @@ document.addEventListener('keydown', (e) => {
 $('res').onchange = (e) => setResolution(e.target.value);
 $('fps').onchange = (e) => { frameInterval = 1000 / Number(e.target.value); };
 $('shadows').onchange = (e) => world.setShadows(e.target.checked);
+$('scene').onchange = (e) => setScene(e.target.value);
 $('hud').onchange = (e) => { hud.show = e.target.checked; hud.dirty = true; };
 
 if (!window.isSecureContext) {
   setNote('Tip: on the host phone open http://localhost:8080/host instead, so the screen can be kept awake.');
 }
 
+for (const S of SCENES) $('scene').append(new Option(S.label, S.id));
+let savedScene = null;
+try { savedScene = localStorage.getItem(SCENE_KEY); } catch {}
+setScene(new URLSearchParams(location.search).get('scene') || savedScene || SCENES[0].id);
 setResolution($('res').value);
 loadInfo();
 connect();
