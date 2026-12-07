@@ -88,6 +88,9 @@ To add a scene, extend `World` and override the `build*`, avatar and `render` me
 - On the host page you can lower the resolution or, in the cozy room, turn off shadows if the phone
   gets hot. The courtyard has no real-time shadows and is the lighter of the two. A
   mid-range phone handles 720p at 30 fps.
+- A tuxedo cat lives in every scene. It wanders, naps, swats the ball, and comes
+  over to sit with players. Send it a ❤️ or 👋 emote and it walks over. Run at it or jump next to
+  it and it bolts.
 - The controller also works from a laptop keyboard: WASD or the arrow keys to move, Space to jump,
   1–6 for emotes.
 
@@ -97,6 +100,8 @@ To add a scene, extend `World` and override the `build*`, avatar and `render` me
   relays input and WebRTC signaling
 - `public/world.js`: the simulation (avatars, physics, ball, camera) and the cozy room
 - `public/courtyard.js`: the night courtyard: painted tiles, baked light and the console-style renderer
+- `public/cat.js`: the tuxedo cat NPC that lives in every scene: its low-poly model and painted
+  texture, built in code, and its AI
 - `public/host.js`: render loop, HUD overlay, WebRTC/JPEG streaming to TVs
 - `public/tv.js`: receiver. It's written in older JavaScript on purpose, for old smart-TV
   browsers.

@@ -943,6 +943,20 @@ export class CourtyardWorld extends World {
     });
   }
 
+  // ---- the cat: drawn with the console shader, life-size next to these people, with a blob shadow
+
+  catScale() { return 1.25; }
+  catNapSpots() { return []; }
+  catMaterial(sheet) {
+    const map = new THREE.CanvasTexture(sheet);
+    map.colorSpace = THREE.NoColorSpace;
+    map.magFilter = map.minFilter = THREE.NearestFilter;
+    map.generateMipmaps = false;
+    this.textures.set('cat', map);
+    return this.makeMaterial(map, 'lit', { side: THREE.DoubleSide });
+  }
+  groundShadow(size) { return this.blob(size); }
+
   // ---- the place
 
   buildRoom() {
