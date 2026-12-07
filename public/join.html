@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+  <meta name="theme-color" content="#15102a">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>Dream Saver · Join</title>
+  <link rel="stylesheet" href="/ui.css">
+  <link rel="stylesheet" href="/join.css">
+</head>
+<body class="join">
+  <form id="setup" class="setup">
+    <h1>Dream Saver</h1>
+    <p class="muted">Join the room on the TV</p>
+    <label for="name">Your name</label>
+    <input id="name" maxlength="16" autocomplete="nickname" autocapitalize="words" enterkeyhint="go" required>
+    <button type="submit" class="primary">Join</button>
+  </form>
+
+  <div id="pad" class="pad" hidden>
+    <header>
+      <span class="dot" id="me-dot"></span><strong id="me-name"></strong>
+      <span class="muted" id="status"></span>
+    </header>
+    <div id="zone" class="zone" aria-label="Movement pad: drag to walk">
+      <div id="base" class="base"><div id="knob" class="knob"></div></div>
+      <p class="muted hint">Drag anywhere here to walk</p>
+    </div>
+    <div class="actions">
+      <button id="jump" class="jump" aria-label="Jump">Jump</button>
+      <div id="emotes" class="emotes"></div>
+    </div>
+  </div>
+  <script type="module" src="/join.js"></script>
+</body>
+</html>

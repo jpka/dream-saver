@@ -1,0 +1,19 @@
+{
+  "name": "dream-saver",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A shared 3D room rendered on a host phone, streamed to TVs on the LAN, joined from any phone browser.",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "qrcode": "^1.5.4",
+    "three": "^0.187.0",
+    "ws": "^8.23.1"
+  }
+}

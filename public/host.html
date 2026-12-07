@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#15102a">
+  <title>Dream Saver · Host</title>
+  <link rel="stylesheet" href="/ui.css">
+  <script type="importmap">{ "imports": { "three": "/vendor/three/three.module.js" } }</script>
+</head>
+<body class="host">
+  <main>
+    <div class="stage">
+      <canvas id="view" aria-label="Live view of the room, as the TVs see it"></canvas>
+      <div id="stage-note" class="stage-note" hidden></div>
+    </div>
+
+    <section class="card">
+      <h2>Put it on a TV</h2>
+      <p>Open this address in the TV's web browser:</p>
+      <p class="url" id="tv-url">…</p>
+      <p class="muted">Chromecast or Google TV: open the address in Chrome on a laptop and cast the tab, or open it in a browser app on the TV. More than one TV can watch at once.</p>
+      <ul class="list" id="tv-list"><li class="muted">No TVs connected yet</li></ul>
+    </section>
+
+    <section class="card">
+      <h2>Players</h2>
+      <div class="join-row">
+        <img id="join-qr" alt="QR code for the join address" width="112" height="112">
+        <div>
+          <p>Scan the code, or open:</p>
+          <p class="url" id="join-url">…</p>
+        </div>
+      </div>
+      <ul class="list" id="player-list"><li class="muted">Nobody has joined yet</li></ul>
+    </section>
+
+    <section class="card">
+      <h2>Settings</h2>
+      <label class="row">Resolution
+        <select id="res">
+          <option value="540">960 × 540</option>
+          <option value="720" selected>1280 × 720</option>
+          <option value="1080">1920 × 1080</option>
+        </select>
+      </label>
+      <label class="row">Frame rate
+        <select id="fps">
+          <option value="30" selected>30 fps</option>
+          <option value="60">60 fps</option>
+        </select>
+      </label>
+      <label class="row">Shadows <input type="checkbox" id="shadows" checked></label>
+      <label class="row">Show join code on TV <input type="checkbox" id="hud" checked></label>
+      <p class="muted" id="perf">–</p>
+    </section>
+
+    <p class="muted footnote">Keep this page open and in front: the room is rendered here, so the TVs freeze if this tab is hidden or the screen turns off.</p>
+  </main>
+  <script type="module" src="/host.js"></script>
+</body>
+</html>

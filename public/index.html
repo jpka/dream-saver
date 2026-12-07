@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#15102a">
+  <title>Dream Saver</title>
+  <link rel="stylesheet" href="/ui.css">
+  <style>
+    main { max-width: 520px; margin: 0 auto; padding: 10vh 20px 40px; display: grid; gap: 14px; }
+    h1 { font-size: 2.2rem; }
+    a.card { text-decoration: none; color: inherit; }
+    a.card strong { font-size: 1.15rem; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Dream Saver</h1>
+    <p class="muted">A shared 3D room. One phone hosts it, TVs show it, everyone else plays from their phone.</p>
+    <a class="card" href="/host"><strong>Host the room</strong><span class="muted">Open this on the phone running the server.</span></a>
+    <a class="card" href="/tv"><strong>Show on this screen</strong><span class="muted">Open this in a TV's browser.</span></a>
+    <a class="card" href="/join"><strong>Join as a player</strong><span class="muted">Control an avatar from your phone.</span></a>
+    <p class="muted" id="addr"></p>
+  </main>
+  <script>
+    fetch('/info').then(function (r) { return r.json(); }).then(function (info) {
+      document.getElementById('addr').textContent = 'Other devices use ' + info.base;
+    });
+  </script>
+</body>
+</html>

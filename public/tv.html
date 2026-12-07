@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Dream Saver · TV</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #000; overflow: hidden; cursor: none;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #f3f0ff; }
+    video, img { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
+    #img { display: none; }
+    #status { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 18px; text-align: center; padding: 5vw; background: radial-gradient(circle at 50% 40%, #2b2150, #0b0818 70%);
+      transition: opacity 0.6s; }
+    #status.hidden { opacity: 0; pointer-events: none; }
+    #status h1 { margin: 0; font-size: 6vh; letter-spacing: 0.02em; }
+    #status p { margin: 0; font-size: 3vh; color: #a9a0c8; max-width: 60ch; }
+    #badge { position: fixed; right: 2vw; bottom: 2vh; font-size: 1.6vh; color: rgba(255,255,255,0.35); }
+  </style>
+</head>
+<body>
+  <video id="video" autoplay muted playsinline></video>
+  <img id="img" alt="">
+  <div id="status">
+    <h1>Dream Saver</h1>
+    <p id="status-text">Connecting…</p>
+  </div>
+  <div id="badge"></div>
+  <!-- Plain ES5-style script: many TV browsers run old engines. -->
+  <script src="/tv.js"></script>
+</body>
+</html>
