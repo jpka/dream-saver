@@ -16,6 +16,18 @@
     <p class="muted">Join the room on the TV</p>
     <label for="name">Your name</label>
     <input id="name" maxlength="16" autocomplete="nickname" autocapitalize="words" enterkeyhint="go" required>
+
+    <label for="photo">Your look <span class="muted">(optional)</span></label>
+    <div class="look">
+      <canvas id="look-preview" class="look-preview" width="320" height="240" hidden></canvas>
+      <p id="look-status" class="muted">Choose a photo of yourself, head to toe, and you'll walk around the night courtyard as a PlayStation-style figure dressed like you. The photo is read on this phone and isn't sent anywhere.</p>
+      <div class="look-actions">
+        <label class="look-button" for="photo" id="look-pick">Choose a photo…</label>
+        <input id="photo" type="file" accept="image/*" hidden>
+        <button type="button" id="look-clear" class="look-button" hidden>Remove</button>
+      </div>
+    </div>
+
     <button type="submit" class="primary">Join</button>
   </form>
 

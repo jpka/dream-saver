@@ -13,6 +13,7 @@
 
 import * as THREE from 'three';
 import { World, OVERLAY_LAYER, canvasTexture, seeded, damp } from './world.js';
+import { CharacterSchema, buildMesh, paint, textureRGBA } from './vagrant/character.js';
 
 const LINES = 240; // vertical resolution of the console frame
 const BG = new THREE.Color(8 / 255, 8 / 255, 12 / 255);
@@ -1315,7 +1316,14 @@ export class CourtyardWorld extends World {
     return tex;
   }
 
-  buildAvatar({ id, name, color }) {
+  buildAvatar({ id, name, color, look: photoLook }) {
+    if (photoLook) {
+      try {
+        return this.buildLookAvatar(photoLook);
+      } catch (e) {
+        console.warn(`Could not build ${name}'s look from their photo; using the default`, e);
+      }
+    }
     const h = hashString(`${id}:${name}`);
     const pick = (list, salt) => list[(h >>> salt) % list.length];
     const skin = pick(SKIN, 1);
@@ -1414,6 +1422,84 @@ export class CourtyardWorld extends World {
     root.add(blob);
 
     root.userData.rig = { hips, torso, head, arms, legs, blob, owned, air: 0, gesture: null };
+    return { root, body };
+  }
+
+  // A person read from a photo: the vagrant-story-character pattern's own modeller and painter
+  // (jpka/patterns-garden#13) build the rigid pieces and the 16-colour texture page, and each bone
+  // becomes a group here, so the courtyard's walk, jump and emote poses move it like anyone else.
+  buildLookAvatar(look) {
+    const c = CharacterSchema.parse(look);
+    const mesh = buildMesh(c);
+    const tex = paint(c, mesh);
+    const owned = [];
+
+    const map = new THREE.DataTexture(textureRGBA(tex, mesh), tex.w, tex.h, THREE.RGBAFormat);
+    map.colorSpace = THREE.NoColorSpace;
+    map.magFilter = map.minFilter = THREE.NearestFilter;
+    map.generateMipmaps = false;
+    map.needsUpdate = true;
+    const mat = this.makeMaterial(map, 'lit');
+    // Layers that lie on what they cover (a jacket's hem, hair over the head) were sorted forward
+    // by the console's ordering table; with a depth buffer they are pulled forward instead.
+    const over = this.makeMaterial(map, 'lit');
+    over.polygonOffset = true;
+    over.polygonOffsetFactor = -1;
+    over.polygonOffsetUnits = -4;
+    owned.push(map, mat, over);
+
+    const islands = new Map(mesh.islands.map((i) => [i.id, i]));
+    const pivots = new Map(mesh.bones.map((b) => [b.name, b.pivot]));
+    const tris = new Map(); // `${bone}:${layer}` -> { pos: [], uv: [] }
+    for (const f of mesh.faces) {
+      const isl = islands.get(f.island);
+      const bone = mesh.vertices[f.v[0]].bone;
+      const pv = pivots.get(bone);
+      const key = `${bone}:${f.bias ? 1 : 0}`;
+      if (!tris.has(key)) tris.set(key, { pos: [], uv: [] });
+      const t = tris.get(key);
+      const corner = (k) => {
+        const p = mesh.vertices[f.v[k]].p;
+        t.pos.push(p[0] - pv[0], p[1] - pv[1], p[2] - pv[2]);
+        t.uv.push((isl.x + f.uv[k][0]) / tex.w, (isl.y + f.uv[k][1]) / tex.h);
+      };
+      for (let k = 1; k + 1 < f.v.length; k++) {
+        corner(0); corner(k); corner(k + 1);
+        if (f.doubleSided) { corner(0); corner(k + 1); corner(k); }
+      }
+    }
+
+    const root = new THREE.Group();
+    const body = new THREE.Group();
+    root.add(body);
+    const groups = {};
+    for (const b of mesh.bones) {
+      const g = new THREE.Group();
+      const parentPivot = b.parent ? pivots.get(b.parent) : [0, 0, 0];
+      g.position.set(b.pivot[0] - parentPivot[0], b.pivot[1] - parentPivot[1], b.pivot[2] - parentPivot[2]);
+      (b.parent ? groups[b.parent] : body).add(g);
+      groups[b.name] = g;
+      for (const layer of [0, 1]) {
+        const t = tris.get(`${b.name}:${layer}`);
+        if (!t) continue;
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.Float32BufferAttribute(t.pos, 3));
+        geo.setAttribute('uv', new THREE.Float32BufferAttribute(t.uv, 2));
+        geo.computeVertexNormals();
+        owned.push(geo);
+        g.add(new THREE.Mesh(geo, layer ? over : mat));
+      }
+    }
+
+    // The pattern names sides from the character's point of view: their left is +x.
+    const arms = [['R', -1], ['L', 1]].map(([s, side]) => ({ shoulder: groups[`upperArm${s}`], elbow: groups[`forearm${s}`], side }));
+    const legs = [['R', -1], ['L', 1]].map(([s, side]) => ({ hip: groups[`thigh${s}`], knee: groups[`shin${s}`], ankle: groups[`foot${s}`], side }));
+
+    const blob = this.blob(0.85);
+    this.scene.remove(blob);
+    root.add(blob);
+
+    root.userData.rig = { hips: groups.pelvis, torso: groups.chest, head: groups.head, arms, legs, blob, owned, air: 0, gesture: null };
     return { root, body };
   }
 

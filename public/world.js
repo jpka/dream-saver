@@ -507,9 +507,11 @@ export class World {
     p.body.scale.set(1 - p.squash * 0.5, 1 + p.squash, 1 - p.squash * 0.5);
   }
 
-  addPlayer({ id, name, color }) {
+  // look: an optional character read from the player's photo (see public/vagrant/). Scenes that
+  // can draw it do so in buildAvatar; the rest ignore it.
+  addPlayer({ id, name, color, look = null }) {
     if (this.players.has(id)) return;
-    const { root, body } = this.buildAvatar({ id, name, color });
+    const { root, body } = this.buildAvatar({ id, name, color, look });
 
     const label = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.makeLabelTexture(name, color), depthTest: false, transparent: true }));
     label.scale.set(2.0, 0.5, 1);
@@ -524,11 +526,28 @@ export class World {
     this.scene.add(root);
 
     this.players.set(id, {
-      id, name, color, root, body,
+      id, name, color, look, root, body, label,
       pos: spawn, vel: new THREE.Vector3(), vy: 0, grounded: true,
       input: { x: 0, y: 0 }, jumpBuffer: 0,
       facing: Math.PI, walk: 0, squash: 0, appear: 0, leaving: false,
     });
+  }
+
+  // A player chose (or cleared) a look from a photo: rebuild their avatar where they stand.
+  setLook(id, look = null) {
+    const p = this.players.get(id);
+    if (!p || p.leaving || JSON.stringify(p.look ?? null) === JSON.stringify(look ?? null)) return;
+    p.look = look;
+    const { root, body } = this.buildAvatar(p);
+    p.root.remove(p.label);
+    this.scene.remove(p.root);
+    this.disposeAvatar(p);
+    root.add(p.label);
+    root.position.copy(p.root.position);
+    root.scale.copy(p.root.scale);
+    this.scene.add(root);
+    p.root = root;
+    p.body = body;
   }
 
   disposeAvatar(p) {
@@ -559,7 +578,7 @@ export class World {
     const p = this.players.get(id);
     const emoji = EMOTES[index];
     if (!p || !emoji) return;
-    this.spawnEmote({ root: p.root, alive: () => this.players.has(p.id) }, emoji, 2.7);
+    this.spawnEmote({ get root() { return p.root; }, alive: () => this.players.has(p.id) }, emoji, 2.7);
     if (index === 0 || index === 3) p.squash = -0.25;
     this.cat.onPlayerEmote(p, emoji);
   }

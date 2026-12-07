@@ -10,8 +10,11 @@ body.join {
 
 .setup {
   max-width: 360px;
+  max-height: 100dvh;
+  overflow-y: auto;
+  touch-action: pan-y;
   margin: 0 auto;
-  padding: 18vh 20px 20px;
+  padding: 10vh 20px 20px;
   display: grid;
   gap: 12px;
 }
@@ -27,6 +30,28 @@ body.join {
   user-select: text;
   -webkit-user-select: text;
 }
+.setup label.look-button { margin-top: 0; font-weight: 500; }
+.look { display: grid; gap: 10px; }
+.look p { margin: 0; }
+.look-preview {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  image-rendering: pixelated;
+}
+.look-preview[hidden] { display: none; }
+.look-actions { display: flex; gap: 8px; }
+.look-button {
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  cursor: pointer;
+}
+.look-button[hidden] { display: none; }
+.look-busy .look-button { opacity: 0.5; pointer-events: none; }
+
 .primary {
   margin-top: 8px;
   padding: 16px;

@@ -1,6 +1,7 @@
 {
   "version": "0.0.1",
   "configurations": [
-    { "name": "dream-saver", "runtimeExecutable": "node", "runtimeArgs": ["server.js"], "port": 8080 }
+    { "name": "dream-saver", "runtimeExecutable": "node", "runtimeArgs": ["server.js"], "port": 8080 },
+    { "name": "dream-saver-8090", "runtimeExecutable": "node", "runtimeArgs": ["server.js"], "port": 8090, "env": { "PORT": "8090" } }
   ]
 }

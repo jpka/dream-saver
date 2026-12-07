@@ -284,7 +284,10 @@ function connect() {
       case 'welcome': {
         const ids = new Set(msg.players.map((p) => p.id));
         for (const id of world.players.keys()) if (!ids.has(id)) world.removePlayer(id);
-        for (const p of msg.players) world.addPlayer(p);
+        for (const p of msg.players) {
+          world.addPlayer(p);
+          world.setLook(p.id, p.look);
+        }
         for (const tv of tvs.values()) closePeer(tv);
         tvs.clear();
         for (const tv of msg.tvs) tv.mjpeg ? useMjpeg(tv.id) : connectTv(tv.id);
@@ -294,6 +297,7 @@ function connect() {
         break;
       }
       case 'player-join': world.addPlayer(msg); renderPlayerList(); break;
+      case 'look': world.setLook(msg.id, msg.look); break;
       case 'player-leave': world.removePlayer(msg.id); renderPlayerList(); break;
       case 'input': world.setInput(msg.id, msg.x, msg.y); break;
       case 'jump': world.jump(msg.id); break;

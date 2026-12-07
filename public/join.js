@@ -1,5 +1,5 @@
-// Guest controller: a joystick, a jump button and emotes. Nothing is rendered here;
-// players watch the TV.
+// Guest controller: a joystick, a jump button and emotes. Players watch the TV; the only thing
+// drawn here is the preview of a look read from a photo, before joining.
 
 const EMOTES = ['👋', '❤️', '😂', '🎉', '😮', '💤'];
 const STICK_RADIUS = 60;
@@ -25,9 +25,107 @@ $('setup').addEventListener('submit', (e) => {
   localStorage.setItem('ds-name', name);
   $('setup').hidden = true;
   $('pad').hidden = false;
+  stopPreview();
   goFullscreen();
   connect();
 });
+
+// ---------------------------------------------------------------------------
+// Look from a photo (optional). The photo is measured here with MediaPipe and turned into a
+// character description by the vagrant-story-character pattern; only that description (a few KB
+// of JSON) goes to the room. The code loads only when someone picks a photo.
+
+let look = null;
+try { look = JSON.parse(localStorage.getItem('ds-look')); } catch {}
+let lookBusy = false;
+let previewTimer = null;
+const loadCharacter = () => import('/vagrant/character.js');
+
+function setLookStatus(text) {
+  $('look-status').textContent = text;
+}
+
+function saveLook(next) {
+  look = next;
+  if (look) localStorage.setItem('ds-look', JSON.stringify(look));
+  else localStorage.removeItem('ds-look');
+  $('look-clear').hidden = !look;
+  $('look-pick').textContent = look ? 'Another photo…' : 'Choose a photo…';
+  send({ type: 'look', look });
+}
+
+async function showLook() {
+  stopPreview();
+  if (!look) {
+    $('look-preview').hidden = true;
+    return;
+  }
+  const V = await loadCharacter();
+  const c = V.CharacterSchema.parse(look);
+  const mesh = V.buildMesh(c);
+  const model = V.toRenderModel(mesh, V.paint(c, mesh));
+  const canvas = $('look-preview');
+  const g = canvas.getContext('2d');
+  canvas.hidden = false;
+  const t0 = performance.now();
+  const draw = () => {
+    const t = (performance.now() - t0) / 1000;
+    const { pose } = V.animate(t, 'idle');
+    const frame = V.render(model, { yaw: Math.sin(t * 0.6) * 0.9, pose });
+    g.putImageData(new ImageData(frame.data, frame.width, frame.height), 0, 0);
+  };
+  draw();
+  previewTimer = setInterval(draw, 1000 / 12);
+  const assumed = c.source?.assumed?.length ? ` Not in the photo, so guessed: ${c.source.assumed.join(', ')}.` : '';
+  setLookStatus(`Read as: ${V.describeCharacter(c)}.${assumed} You'll look like this in the night courtyard.`);
+}
+
+function stopPreview() {
+  clearInterval(previewTimer);
+  previewTimer = null;
+}
+
+$('photo').addEventListener('change', async () => {
+  const file = $('photo').files[0];
+  $('photo').value = '';
+  if (!file || lookBusy) return;
+  lookBusy = true;
+  $('setup').classList.add('look-busy');
+  let reading = false;
+  try {
+    setLookStatus('Loading the photo reader (the first time takes a moment)…');
+    const [A, V] = await Promise.all([import('/vagrant/analyze.js'), loadCharacter()]);
+    const [canvas] = await Promise.all([A.loadPhoto(file), A.loadModels()]);
+    reading = true;
+    setLookStatus('Reading the photo…');
+    await new Promise((r) => setTimeout(r, 30)); // let the status paint before the busy work
+    const analysis = await A.analyse(canvas);
+    const who = $('name').value.trim().slice(0, 16) || 'Me';
+    const { character } = V.characterFromPhoto(analysis, { name: who, seed: (Math.random() * 2 ** 31) | 0 });
+    saveLook(V.CharacterSchema.parse(character));
+    await showLook();
+  } catch (e) {
+    console.error(e);
+    setLookStatus(reading
+      ? `${e?.message || 'Could not read that photo.'} Try a photo where your whole body is in view.`
+      : `The photo reader didn't load (${e?.message || e}). If the server was just updated, restart it and reload this page.`);
+  } finally {
+    lookBusy = false;
+    $('setup').classList.remove('look-busy');
+  }
+});
+
+$('look-clear').addEventListener('click', () => {
+  saveLook(null);
+  showLook();
+  setLookStatus('No look chosen: you\'ll get a figure picked from your name.');
+});
+
+if (look) {
+  $('look-clear').hidden = false;
+  $('look-pick').textContent = 'Another photo…';
+  showLook().catch((e) => { console.error(e); saveLook(null); });
+}
 
 // ---------------------------------------------------------------------------
 // Connection
@@ -53,6 +151,7 @@ function connect() {
       document.body.style.setProperty('--player', msg.color);
       setStatus(msg.hostOnline ? 'look at the TV' : 'waiting for host');
       sentInput = { x: NaN, y: NaN };
+      if (look || msg.look) send({ type: 'look', look });
     } else if (msg.type === 'host') {
       setStatus(msg.online ? 'look at the TV' : 'waiting for host');
     }

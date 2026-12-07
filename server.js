@@ -12,7 +12,7 @@ import http from 'node:http';
 import os from 'node:os';
 import dgram from 'node:dgram';
 import path from 'node:path';
-import { readFile } from 'node:fs/promises';
+import { readFile, mkdir, writeFile, rename } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import QRCode from 'qrcode';
@@ -20,11 +20,24 @@ import QRCode from 'qrcode';
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(ROOT, 'public');
 const THREE_DIR = path.join(ROOT, 'node_modules', 'three', 'build');
+const MEDIAPIPE_DIR = path.join(ROOT, 'node_modules', '@mediapipe', 'tasks-vision');
+const MODELS_DIR = path.join(ROOT, '.cache', 'models');
 const PORT = Number(process.env.PORT) || 8080;
+
+// The two MediaPipe models the join page uses to read a photo. They're fetched once, on first
+// use, and kept in .cache/models, so later sessions work without internet.
+const MODELS = {
+  'pose_landmarker_full.task': 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/latest/pose_landmarker_full.task',
+  'selfie_multiclass_256x256.tflite': 'https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_multiclass_256x256/float32/latest/selfie_multiclass_256x256.tflite',
+};
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.wasm': 'application/wasm',
+  '.task': 'application/octet-stream',
+  '.tflite': 'application/octet-stream',
   '.css': 'text/css; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
@@ -111,6 +124,43 @@ function safeJoin(base, rel) {
   return full.startsWith(base + path.sep) ? full : null;
 }
 
+const modelDownloads = new Map();
+
+function ensureModel(name) {
+  if (!modelDownloads.has(name)) {
+    const file = path.join(MODELS_DIR, name);
+    const job = (async () => {
+      try {
+        await readFile(file);
+        return file;
+      } catch {}
+      console.log(`  Downloading ${name} (once)…`);
+      const r = await fetch(MODELS[name]);
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      await mkdir(MODELS_DIR, { recursive: true });
+      await writeFile(`${file}.part`, Buffer.from(await r.arrayBuffer()));
+      await rename(`${file}.part`, file);
+      return file;
+    })();
+    job.catch(() => modelDownloads.delete(name));
+    modelDownloads.set(name, job);
+  }
+  return modelDownloads.get(name);
+}
+
+async function sendModel(res, name) {
+  try {
+    const file = await ensureModel(name);
+    const body = await readFile(file);
+    res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Cache-Control': 'max-age=604800' });
+    res.end(body);
+  } catch (e) {
+    console.log(`  Could not get ${name}: ${e.message}. Photo looks need internet the first time.`);
+    res.writeHead(503, { 'Content-Type': 'text/plain' });
+    res.end('The photo reader model is not available: the server needs internet once to download it.');
+  }
+}
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://local');
   const p = url.pathname;
@@ -143,6 +193,12 @@ const server = http.createServer(async (req, res) => {
   if (p.startsWith('/vendor/three/')) {
     const file = safeJoin(THREE_DIR, p.slice('/vendor/three/'.length));
     if (file) return sendFile(res, file);
+  } else if (p.startsWith('/vendor/mediapipe/')) {
+    const file = safeJoin(MEDIAPIPE_DIR, p.slice('/vendor/mediapipe/'.length));
+    if (file) return sendFile(res, file);
+  } else if (p.startsWith('/models/')) {
+    const name = p.slice('/models/'.length);
+    if (Object.hasOwn(MODELS, name)) return sendModel(res, name);
   } else {
     const file = safeJoin(PUBLIC_DIR, p.slice(1));
     if (file) return sendFile(res, file);
@@ -190,7 +246,16 @@ function pickColor() {
 }
 
 function playerInfo(id, p) {
-  return { id, name: p.name, color: p.color };
+  return { id, name: p.name, color: p.color, look: p.look };
+}
+
+// A look is a character description read from a photo on the player's phone (never the photo).
+// The host validates it against the pattern's schema; here it only has to be a small object.
+const MAX_LOOK_BYTES = 16 * 1024;
+function cleanLook(raw) {
+  if (raw === null) return null;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  return JSON.stringify(raw).length <= MAX_LOOK_BYTES ? raw : undefined;
 }
 
 function broadcastHostStatus() {
@@ -269,7 +334,7 @@ function attachPlayer(ws, params) {
     p.ws = ws;
   } else {
     id = String(nextId++);
-    p = { ws, key, name: cleanName(params.get('name')), color: pickColor(), leaveTimer: null };
+    p = { ws, key, name: cleanName(params.get('name')), color: pickColor(), look: null, leaveTimer: null };
     players.set(id, p);
     toHost({ type: 'player-join', ...playerInfo(id, p) });
   }
@@ -284,6 +349,11 @@ function attachPlayer(ws, params) {
     else if (msg.type === 'emote') {
       const e = Math.trunc(msg.e);
       if (e >= 0 && e < EMOTE_COUNT) toHost({ type: 'emote', id, e });
+    } else if (msg.type === 'look') {
+      const look = cleanLook(msg.look);
+      if (look === undefined || JSON.stringify(look) === JSON.stringify(p.look)) return;
+      p.look = look;
+      toHost({ type: 'look', id, look });
     }
   });
 

@@ -59,6 +59,33 @@ stream, use `/tv?mode=mjpeg`. The host page lists every TV and which mode it is 
 Direct Cast support (a "Cast" button with no laptop) needs a registered Google Cast receiver app,
 which is a later step.
 
+## Your look from a photo
+
+When joining, a player can choose a photo of themselves (optional). The phone reads it and the
+player walks around the night courtyard as a PlayStation-style figure dressed like them: the cut
+and colour of their clothes, their hair, skin and build. It uses the `vagrant-story-character`
+pattern from patterns-garden ([jpka/patterns-garden#13](https://github.com/jpka/patterns-garden/pull/13)):
+
+- `public/vagrant/analyze.js` measures the person in the browser with the same two MediaPipe
+  models as the pattern's `analyze.py` (pose landmarks and body-part segmentation).
+- The pattern's photo reader turns the measurements into a character, and its modeller and
+  painter build the rigid low-poly pieces and the 16-colour texture page. The join page shows the
+  figure turning before you join.
+- Only the character description (a few KB of JSON) goes to the room. **The photo never leaves the
+  phone.** The look is remembered on that phone for next time; "Remove" clears it.
+
+Works best with one person, head to toe, facing the camera. Anything the photo doesn't show
+(feet out of frame, say) is guessed, and the join page says what was guessed. The cozy room keeps
+its round avatars.
+
+The first photo needs the server to have internet once: it downloads the two models (about 25 MB)
+into `.cache/models`. The phone then loads the MediaPipe runtime (about 15 MB) from the server.
+
+`public/vagrant/character.js` is built from the pattern's sources with
+`npm run build:vagrant -- <path to patterns-garden> <git ref>`; it's committed, so running the
+room needs no build step. On Termux, `npm install --omit=dev` skips the build tools.
+
+
 ## Scenes
 
 Pick the scene in the host page's settings. The choice is remembered on the host, and
@@ -105,4 +132,7 @@ To add a scene, extend `World` and override the `build*`, avatar and `render` me
 - `public/host.js`: render loop, HUD overlay, WebRTC/JPEG streaming to TVs
 - `public/tv.js`: receiver. It's written in older JavaScript on purpose, for old smart-TV
   browsers.
-- `public/join.js`: phone controller
+- `public/join.js`: phone controller, and the optional look from a photo
+- `public/vagrant/analyze.js`: measures a person in a photo with MediaPipe, in the browser
+- `public/vagrant/character.js`: the vagrant-story-character pattern (photo reader, modeller,
+  painter, renderer), bundled by `scripts/build-vagrant.mjs`. Generated; don't edit.
