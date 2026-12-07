@@ -169,6 +169,8 @@ export class World {
     this.camera.lookAt(this.camLook);
 
     this.time = 0;
+    this.camTime = 0; // clock of the idle camera's slow drift; held at 0 (centered) while rotation is off
+    this.camRotate = true;
     this.players = new Map();
     this.colliders = [];
     this.effects = [];
@@ -213,6 +215,7 @@ export class World {
     this.camLook.copy(old.camLook);
     this.camera.lookAt(this.camLook);
     this.time = old.time;
+    this.camTime = old.camTime;
   }
 
   dispose() {
@@ -430,6 +433,11 @@ export class World {
   }
 
   get supportsShadows() { return true; }
+  get supportsWobble() { return false; }
+  setWobble() {}
+
+  // The camera's slow idle swing around the room; off settles it on the centered view.
+  setCameraRotation(on) { this.camRotate = on; }
 
   setShadows(on) {
     this.renderer.shadowMap.enabled = on;
@@ -822,8 +830,9 @@ export class World {
     let target;
     let spread;
     let pos;
+    this.camTime = this.camRotate ? this.camTime + dt : 0;
     if (players.length === 0) {
-      const t = this.time;
+      const t = this.camTime;
       target = new THREE.Vector3(Math.sin(t * 0.11) * 1.5, 0.6, -1.5);
       pos = new THREE.Vector3(Math.sin(t * 0.07) * 5, 8.5 + Math.sin(t * 0.05), 15.5);
     } else {

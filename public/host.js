@@ -32,6 +32,9 @@ function setScene(id) {
   $('scene').value = Scene.id;
   $('shadows').disabled = !world.supportsShadows;
   world.setShadows($('shadows').checked);
+  $('wobble').disabled = !world.supportsWobble;
+  world.setWobble(Number($('wobble').value));
+  world.setCameraRotation($('rotate').checked);
   try { localStorage.setItem(SCENE_KEY, Scene.id); } catch {}
   hud.dirty = true;
 }
@@ -149,6 +152,11 @@ for (const track of stream.getVideoTracks()) {
 }
 const tvs = new Map(); // id -> { pc, mjpeg, state }
 
+// When the wifi is busy, drop frames ('maintain-resolution', the default) or shrink the picture
+// ('maintain-framerate'). A shrunken frame scaled back up on the TV looks blurry, worst on the
+// courtyard's pixel art; dropped frames look like a stutter.
+let degradation = 'maintain-resolution';
+
 const mjpegCount = () => [...tvs.values()].filter((t) => t.mjpeg).length;
 
 function closePeer(tv) {
@@ -183,7 +191,10 @@ async function connectTv(id) {
       if (!params.encodings?.length) params.encodings = [{}];
       params.encodings[0].maxBitrate = 8_000_000;
       params.encodings[0].maxFramerate = 60;
-      params.degradationPreference = 'maintain-framerate';
+      params.encodings[0].scaleResolutionDownBy = 1;
+      // What gives when bandwidth looks short (a phone mirroring its screen on the same wifi,
+      // say): the host's "When the wifi is busy" setting.
+      params.degradationPreference = degradation;
       await sender.setParameters(params).catch(() => {});
     }
   };
@@ -194,12 +205,43 @@ async function connectTv(id) {
   renderTvList();
 }
 
+// Chrome's encoder starts near 300 kbps and takes about 15 seconds to climb, sending a blurry
+// quarter-size picture meanwhile, and falls back there when the wifi gets busy. A home network has
+// room from the first frame, so the TV's answer is given a high starting rate and a floor (these
+// are Chrome's own SDP hints; other browsers ignore them).
+const START_KBPS = 5000;
+const MIN_KBPS = 1500;
+const MAX_KBPS = 8000;
+
+function withBitrateHints(sdp) {
+  const hints = `x-google-start-bitrate=${START_KBPS};x-google-min-bitrate=${MIN_KBPS};x-google-max-bitrate=${MAX_KBPS}`;
+  const lines = sdp.split(/\r?\n/);
+  let video = false;
+  const codecs = new Set();
+  for (const line of lines) {
+    if (line.startsWith('m=')) video = line.startsWith('m=video');
+    const m = video && line.match(/^a=rtpmap:(\d+) (VP8|VP9|H264|H265|AV1)\//i);
+    if (m) codecs.add(m[1]);
+  }
+  const withFmtp = new Set();
+  const out = lines.map((line) => {
+    const m = line.match(/^a=fmtp:(\d+) /);
+    if (!m || !codecs.has(m[1]) || line.includes('x-google-')) return line;
+    withFmtp.add(m[1]);
+    return `${line};${hints}`;
+  });
+  return out.flatMap((line) => {
+    const m = line.match(/^a=rtpmap:(\d+) /);
+    return m && codecs.has(m[1]) && !withFmtp.has(m[1]) ? [line, `a=fmtp:${m[1]} ${hints}`] : [line];
+  }).join('\r\n');
+}
+
 async function onSignal(id, data) {
   const tv = tvs.get(id);
   if (!tv?.pc || !data) return;
   try {
     if (data.sdp) {
-      await tv.pc.setRemoteDescription(data.sdp);
+      await tv.pc.setRemoteDescription({ type: data.sdp.type, sdp: withBitrateHints(data.sdp.sdp) });
       await tv.applyBitrate();
     } else if (data.candidate) {
       await tv.pc.addIceCandidate(data.candidate);
@@ -373,6 +415,7 @@ function setExpanded(on) {
 
 function syncFullscreenButton() {
   const on = isFullscreen();
+  if (!on) stopCastView();
   fsButton.setAttribute('aria-label', on ? 'Exit fullscreen' : 'Fullscreen');
   fsButton.title = on ? 'Exit fullscreen (F or Esc)' : 'Fullscreen (F)';
 }
@@ -401,6 +444,68 @@ function exitFullscreen() {
 const toggleFullscreen = () => (isFullscreen() ? exitFullscreen() : enterFullscreen());
 
 fsButton.onclick = toggleFullscreen;
+
+// ---------------------------------------------------------------------------
+// Cast view: mirroring the host's own screen with the phone's screen cast (or AirPlay). A web
+// page can't start the mirroring itself, so this shows the picture alone, fullscreen and
+// sideways, says where the phone keeps its cast switch, and keeps the buttons out of the picture.
+
+const castHint = $('cast-hint');
+let castControlsTimer = 0;
+
+function castSteps() {
+  const ua = navigator.userAgent;
+  if (/Android/i.test(ua)) {
+    return [
+      'Swipe down from the top of the screen twice to open Quick Settings.',
+      "Tap <b>Screen cast</b>, or <b>Smart View</b> on Samsung, or <b>Cast</b> on some phones. Swipe sideways if you can't see it.",
+      'Pick your TV.',
+    ];
+  }
+  if (/iPhone|iPad|iPod/i.test(ua) || (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1)) {
+    return [
+      'Turn the phone sideways.',
+      'Open Control Center and tap <b>Screen Mirroring</b>.',
+      'Pick your Apple TV or AirPlay TV.',
+    ];
+  }
+  return [
+    "In Chrome's menu, choose <b>Cast, save and share → Cast…</b>, or use your computer's own screen mirroring.",
+    'Pick your TV.',
+  ];
+}
+
+function showCastControls() {
+  document.body.classList.add('cast-controls');
+  clearTimeout(castControlsTimer);
+  castControlsTimer = setTimeout(() => document.body.classList.remove('cast-controls'), 3000);
+}
+
+async function startCastView() {
+  $('cast-steps').innerHTML = castSteps().map((s) => `<li>${s}</li>`).join('');
+  castHint.hidden = false;
+  document.body.classList.add('casting');
+  if (!isFullscreen()) await enterFullscreen();
+  showCastControls();
+  $('cast-ok').focus();
+}
+
+function stopCastView() {
+  if (!document.body.classList.contains('casting')) return;
+  document.body.classList.remove('casting', 'cast-controls');
+  clearTimeout(castControlsTimer);
+  castHint.hidden = true;
+}
+
+$('cast').onclick = startCastView;
+$('cast-start').onclick = startCastView;
+$('cast-ok').onclick = (e) => {
+  e.stopPropagation();
+  castHint.hidden = true;
+};
+stage.addEventListener('pointerdown', (e) => {
+  if (document.body.classList.contains('casting') && !castHint.contains(e.target)) showCastControls();
+});
 canvas.addEventListener('dblclick', toggleFullscreen);
 document.addEventListener('fullscreenchange', syncFullscreenButton);
 document.addEventListener('webkitfullscreenchange', syncFullscreenButton);
@@ -416,7 +521,17 @@ document.addEventListener('keydown', (e) => {
 $('res').onchange = (e) => setResolution(e.target.value);
 $('fps').onchange = (e) => { frameInterval = 1000 / Number(e.target.value); };
 $('shadows').onchange = (e) => world.setShadows(e.target.checked);
+function showWobble() {
+  const v = Number($('wobble').value);
+  $('wobble-value').textContent = v === 0 ? 'off' : `${v}×`;
+}
+$('wobble').oninput = (e) => { world.setWobble(Number(e.target.value)); showWobble(); };
+$('rotate').onchange = (e) => world.setCameraRotation(e.target.checked);
 $('scene').onchange = (e) => setScene(e.target.value);
+$('degrade').onchange = (e) => {
+  degradation = e.target.value;
+  for (const tv of tvs.values()) if (tv.pc) tv.applyBitrate();
+};
 $('hud').onchange = (e) => { hud.show = e.target.checked; hud.dirty = true; };
 
 if (!window.isSecureContext) {
@@ -426,6 +541,7 @@ if (!window.isSecureContext) {
 for (const S of SCENES) $('scene').append(new Option(S.label, S.id));
 let savedScene = null;
 try { savedScene = localStorage.getItem(SCENE_KEY); } catch {}
+showWobble();
 setScene(new URLSearchParams(location.search).get('scene') || savedScene || SCENES[0].id);
 setResolution($('res').value);
 loadInfo();

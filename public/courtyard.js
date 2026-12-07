@@ -604,12 +604,16 @@ function muted(css, light = 0.4) {
 // ---------------------------------------------------------------------------
 // Shaders
 
+// uWobble is the size of the snapping grid in frame pixels: 1 is the console's own whole
+// pixels, larger is a coarser grid (more wobble), 0 turns the snapping off.
 const SNAP = /* glsl */ `
 uniform vec2 uRes;
+uniform float uWobble;
 vec4 snapToPixel(vec4 clip) {
-  if (clip.w <= 0.0) return clip;
-  vec2 s = floor((clip.xy / clip.w * 0.5 + 0.5) * uRes + 0.5);
-  clip.xy = (s / uRes * 2.0 - 1.0) * clip.w;
+  if (clip.w <= 0.0 || uWobble <= 0.0) return clip;
+  vec2 g = uRes / uWobble;
+  vec2 s = floor((clip.xy / clip.w * 0.5 + 0.5) * g + 0.5);
+  clip.xy = (s / g * 2.0 - 1.0) * clip.w;
   return clip;
 }`;
 
@@ -871,6 +875,8 @@ export class CourtyardWorld extends World {
 
   get supportsShadows() { return false; }
   setShadows() {}
+  get supportsWobble() { return true; }
+  setWobble(v) { this.u.uWobble.value = v; }
 
   setupRenderer() {
     const r = this.renderer;
@@ -884,6 +890,7 @@ export class CourtyardWorld extends World {
 
     this.u = {
       uRes: { value: new THREE.Vector2(427, LINES) },
+      uWobble: { value: 1 },
       uFogColor: { value: new THREE.Vector3(...FOG) },
       uFogRange: { value: new THREE.Vector2(17, 46) },
       uAmbSky: { value: new THREE.Vector3(...AMB_SKY) },
@@ -1210,7 +1217,7 @@ export class CourtyardWorld extends World {
       tex.magFilter = tex.minFilter = THREE.NearestFilter;
       tex.generateMipmaps = false;
       this.blobMat = new THREE.ShaderMaterial({
-        uniforms: { map: { value: tex }, uRes: this.u.uRes },
+        uniforms: { map: { value: tex }, uRes: this.u.uRes, uWobble: this.u.uWobble },
         vertexShader: `${SNAP}\nvarying vec2 vUv;\nvoid main(){ vUv = uv; gl_Position = snapToPixel(projectionMatrix * modelViewMatrix * vec4(position, 1.0)); }`,
         fragmentShader: 'uniform sampler2D map; varying vec2 vUv; void main(){ vec4 t = texture2D(map, vUv); if (t.a < 0.05) discard; gl_FragColor = vec4(0.0, 0.0, 0.0, t.a); }',
         transparent: true,
@@ -1249,7 +1256,7 @@ export class CourtyardWorld extends World {
     });
     geo.setAttribute('tint', new THREE.BufferAttribute(cols, 3));
     this.leafPoints = new THREE.Points(geo, new THREE.ShaderMaterial({
-      uniforms: { uRes: this.u.uRes, uFogColor: this.u.uFogColor, uFogRange: this.u.uFogRange },
+      uniforms: { uRes: this.u.uRes, uWobble: this.u.uWobble, uFogColor: this.u.uFogColor, uFogRange: this.u.uFogRange },
       vertexShader: `${SNAP}\nattribute vec3 tint; varying vec3 vTint; varying float vDepth;\nvoid main(){ vTint = tint; vec4 mv = modelViewMatrix * vec4(position, 1.0); vDepth = -mv.z; gl_Position = snapToPixel(projectionMatrix * mv); gl_PointSize = 2.0; }`,
       fragmentShader: 'uniform vec3 uFogColor; uniform vec2 uFogRange; varying vec3 vTint; varying float vDepth; void main(){ float f = clamp((vDepth - uFogRange.x) / (uFogRange.y - uFogRange.x), 0.0, 1.0); gl_FragColor = vec4(mix(vTint, uFogColor, f * f), 1.0); }',
     }));

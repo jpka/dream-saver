@@ -48,16 +48,26 @@ If the server can't detect the wifi address, start it with `HOST_IP=192.168.x.y 
 | ---------------------------------- | ------------------------------------------------------------------------------ |
 | Smart TV (Samsung, LG, Android TV) | Open the TV address in its built-in browser                                    |
 | Fire TV / Google TV                | Install a browser app (Silk, TV Bro), then open the TV address                 |
-| Chromecast                         | Open the TV address in Chrome on a laptop and cast the tab                     |
+| Chromecast                         | Tap **Cast this phone's screen** on the host page (below), or open the TV address in Chrome on a laptop and cast the tab |
 | Any TV with an HDMI laptop         | Open the TV address and go fullscreen                                          |
-| Just one TV                        | Android "Cast screen" or AirPlay mirroring of the host phone itself also works |
+| Just one TV                        | Tap **Cast this phone's screen** on the host page (below)                      |
 
-Any number of TVs can watch at once. Each TV first tries WebRTC video. If no picture arrives
+Any number of TVs can watch at once. Each TV first tries WebRTC video, which starts at full
+resolution. When the wifi gets busy (a phone mirroring its screen on the same network, say), the
+host's **When the wifi is busy** setting picks what gives: **Keep it sharp** (the default) drops
+frames, **Keep it smooth** shrinks the picture. If no picture arrives
 within about 9 seconds, it switches to the JPEG picture stream automatically. To force the JPEG
 stream, use `/tv?mode=mjpeg`. The host page lists every TV and which mode it is using.
 
-Direct Cast support (a "Cast" button with no laptop) needs a registered Google Cast receiver app,
-which is a later step.
+**Cast this phone's screen** (on the host page, or the cast icon on the picture) mirrors the host
+phone itself to one TV, with no laptop. The page shows the room alone, fullscreen and sideways,
+and says where the phone keeps its mirroring switch: Screen cast or Smart View in Android's Quick
+Settings, or Screen Mirroring in an iPhone's Control Center. A web page can't start the mirroring
+itself, so that one tap is yours. The buttons stay out of the picture; tap it to get the exit
+button back. The host screen has to stay on while it's mirrored.
+
+A one-tap Cast button that sends the room's own video stream (so several TVs and no mirroring)
+needs a registered Google Cast receiver app, which is a later step.
 
 ## Your look from a photo
 
@@ -84,7 +94,6 @@ into `.cache/models`. The phone then loads the MediaPipe runtime (about 15 MB) f
 `public/vagrant/character.js` is built from the pattern's sources with
 `npm run build:vagrant -- <path to patterns-garden> <git ref>`; it's committed, so running the
 room needs no build step. On Termux, `npm install --omit=dev` skips the build tools.
-
 
 ## Scenes
 

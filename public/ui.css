@@ -68,6 +68,7 @@ body.host main {
   cursor: pointer;
 }
 .stage-btn:hover { background: rgba(10, 6, 24, 0.85); }
+.stage-btn-cast { right: 62px; }
 .stage-btn svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .stage-btn .icon-exit { display: none; }
 
@@ -100,11 +101,56 @@ body.host main {
   top: max(10px, env(safe-area-inset-top));
   right: max(10px, env(safe-area-inset-right));
 }
+.stage:fullscreen .stage-btn-cast,
+.stage.expanded .stage-btn-cast { right: calc(max(10px, env(safe-area-inset-right)) + 52px); }
 .stage:fullscreen .icon-enter,
 .stage.expanded .icon-enter { display: none; }
 .stage:fullscreen .icon-exit,
 .stage.expanded .icon-exit { display: block; }
 body.no-scroll { overflow: hidden; }
+
+/* Cast view: the picture alone, for mirroring the whole screen to a TV. The buttons stay out of
+   the picture until the screen is tapped. */
+body.casting .stage { cursor: none; }
+body.casting .stage-btn { opacity: 0; pointer-events: none; transition: opacity 0.3s; }
+body.casting.cast-controls .stage { cursor: auto; }
+body.casting.cast-controls #fullscreen { opacity: 1; pointer-events: auto; }
+body.casting #cast { display: none; }
+body.casting .stage-note { display: none; }
+
+.cast-hint {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: min(440px, calc(100% - 24px));
+  max-height: calc(100% - 24px);
+  overflow: auto;
+  padding: 18px 20px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: rgba(21, 16, 42, 0.94);
+  display: grid;
+  gap: 10px;
+  z-index: 2;
+  cursor: auto;
+}
+.cast-hint[hidden] { display: none; }
+.cast-hint h2 { font-size: 1.1rem; }
+.cast-hint ol { margin: 0; padding-left: 1.3em; display: grid; gap: 6px; }
+.cast-hint .btn { justify-self: end; }
+
+.btn {
+  justify-self: start;
+  padding: 10px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--accent);
+  background: var(--accent);
+  color: #1d1430;
+  font-weight: 600;
+  cursor: pointer;
+}
+.btn:hover { filter: brightness(1.08); }
 
 .stage-note {
   position: absolute;
@@ -137,6 +183,10 @@ body.no-scroll { overflow: hidden; }
   padding: 6px 8px;
 }
 .row input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--accent); }
+.row .range { display: flex; align-items: center; gap: 8px; }
+.row input[type="range"] { width: 140px; accent-color: var(--accent); }
+.row input[type="range"]:disabled { opacity: 0.4; }
+.row output { min-width: 3.2em; text-align: right; font-variant-numeric: tabular-nums; }
 .footnote { text-align: center; padding: 0 12px; }
 
 @media (min-width: 900px) {
