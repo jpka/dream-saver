@@ -67,6 +67,9 @@ which is a later step.
   it reconnects.
 - On the host page you can lower the resolution or turn off shadows if the phone gets hot. A
   mid-range phone handles 720p at 30 fps.
+- A tuxedo cat lives in the room. It wanders, naps on the rug, swats the beach ball, and comes
+  over to sit with players. Send it a ❤️ or 👋 emote and it walks over. Run at it or jump next to
+  it and it bolts.
 - The controller also works from a laptop keyboard: WASD or the arrow keys to move, Space to jump,
   1–6 for emotes.
 
@@ -75,6 +78,8 @@ which is a later step.
 - `server.js`: static files, the `/info` and `/qr.svg` endpoints, and the WebSocket hub that
   relays input and WebRTC signaling
 - `public/world.js`: the room, avatars, physics, beach ball and camera
+- `public/cat.js`: the tuxedo cat NPC: its low-poly model and painted texture, built in code, and
+  its AI
 - `public/host.js`: render loop, HUD overlay, WebRTC/JPEG streaming to TVs
 - `public/tv.js`: receiver. It's written in older JavaScript on purpose, for old smart-TV
   browsers.

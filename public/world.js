@@ -2,6 +2,7 @@
 // and every TV just receives the resulting picture.
 
 import * as THREE from 'three';
+import { Cat, CAT_R } from './cat.js';
 
 export const EMOTES = ['👋', '❤️', '😂', '🎉', '😮', '💤'];
 
@@ -173,6 +174,7 @@ export class World {
     this.buildLights();
     this.buildBall();
     this.buildFireflies();
+    this.cat = new Cat(this, ROOM);
   }
 
   // -------------------------------------------------------------------------
@@ -451,6 +453,13 @@ export class World {
     const p = this.players.get(id);
     const emoji = EMOTES[index];
     if (!p || !emoji) return;
+    this.spawnEmote({ root: p.root, alive: () => this.players.has(p.id) }, emoji, 2.7);
+    if (index === 0 || index === 3) p.squash = -0.25;
+    this.cat.onPlayerEmote(p, emoji);
+  }
+
+  // Floats an emoji above anything with a root Object3D (a player or the cat).
+  spawnEmote(anchor, emoji, height) {
     if (!this.emoteTextures.has(emoji)) {
       this.emoteTextures.set(emoji, canvasTexture(128, 128, (g) => {
         g.font = '96px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
@@ -462,14 +471,14 @@ export class World {
     const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.emoteTextures.get(emoji), depthTest: false, transparent: true }));
     sprite.renderOrder = 11;
     this.scene.add(sprite);
-    this.effects.push({ sprite, player: p, age: 0 });
-    if (index === 0 || index === 3) p.squash = -0.25;
+    this.effects.push({ sprite, anchor, height, age: 0 });
   }
 
   findSpawn() {
     for (let i = 0; i < 40; i++) {
       const pos = new THREE.Vector3((Math.random() - 0.5) * 10, 0, Math.random() * 6 - 1);
       const clear = [...this.players.values()].every((p) => p.pos.distanceTo(pos) > 1.2)
+        && this.cat.pos.distanceTo(pos) > 1.2
         && this.colliders.every((c) => !this.overlaps(c, pos, PLAYER_R + 0.2));
       if (clear) return pos;
     }
@@ -560,6 +569,7 @@ export class World {
         p.grounded = false;
         p.jumpBuffer = 0;
         p.squash = 0.2;
+        this.cat.onPlayerJump(p);
       }
       p.vy += GRAVITY * dt;
       p.pos.y += p.vy * dt;
@@ -589,7 +599,11 @@ export class World {
       }
     }
 
-    this.updateBall(dt, list);
+    this.cat.update(dt, list);
+    this.updateBall(dt, [
+      ...list.map((p) => ({ pos: p.pos, vel: p.vel, r: PLAYER_R, tall: 0.9 })),
+      { pos: this.cat.pos, vel: this.cat.vel, r: CAT_R, tall: 0.5 },
+    ]);
 
     for (const p of this.players.values()) {
       const speed = Math.hypot(p.vel.x, p.vel.z);
@@ -609,11 +623,11 @@ export class World {
       const fx = this.effects[i];
       fx.age += dt;
       const t = fx.age / 1.8;
-      const pp = fx.player.root.position;
-      fx.sprite.position.set(pp.x, pp.y + 2.7 + t * 1.0, pp.z);
+      const pp = fx.anchor.root.position;
+      fx.sprite.position.set(pp.x, pp.y + fx.height + t * 1.0, pp.z);
       fx.sprite.scale.setScalar(0.9 * Math.min(1, easeOutBack(Math.min(1, fx.age * 4))));
       fx.sprite.material.opacity = t < 0.7 ? 1 : Math.max(0, 1 - (t - 0.7) / 0.3);
-      if (t >= 1 || !this.players.has(fx.player.id)) {
+      if (t >= 1 || !fx.anchor.alive()) {
         this.scene.remove(fx.sprite);
         fx.sprite.material.dispose();
         this.effects.splice(i, 1);
@@ -624,18 +638,19 @@ export class World {
     this.updateCamera(dt, list);
   }
 
-  updateBall(dt, players) {
+  // bodies: anything that can push the ball, as { pos, vel, r, tall }.
+  updateBall(dt, bodies) {
     const b = this.ball;
-    for (const p of players) {
-      if (p.pos.y > 0.9) continue;
+    for (const p of bodies) {
+      if (p.pos.y > p.tall) continue;
       const dx = b.pos.x - p.pos.x;
       const dz = b.pos.z - p.pos.z;
       const d = Math.hypot(dx, dz);
-      if (d < BALL_R + PLAYER_R && d > 1e-6) {
+      if (d < BALL_R + p.r && d > 1e-6) {
         const nx = dx / d;
         const nz = dz / d;
-        b.pos.x = p.pos.x + nx * (BALL_R + PLAYER_R);
-        b.pos.z = p.pos.z + nz * (BALL_R + PLAYER_R);
+        b.pos.x = p.pos.x + nx * (BALL_R + p.r);
+        b.pos.z = p.pos.z + nz * (BALL_R + p.r);
         const rel = (b.vel.x - p.vel.x) * nx + (b.vel.z - p.vel.z) * nz;
         if (rel < 0) {
           b.vel.x -= 1.6 * rel * nx;
