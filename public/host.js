@@ -334,6 +334,59 @@ document.addEventListener('visibilitychange', keepAwake);
 document.addEventListener('pointerdown', keepAwake);
 
 // ---------------------------------------------------------------------------
+// Fullscreen viewport
+
+const stage = canvas.parentElement;
+const fsButton = $('fullscreen');
+const fsElement = () => document.fullscreenElement || document.webkitFullscreenElement;
+const isFullscreen = () => fsElement() === stage || stage.classList.contains('expanded');
+
+function setExpanded(on) {
+  stage.classList.toggle('expanded', on);
+  document.body.classList.toggle('no-scroll', on);
+  syncFullscreenButton();
+}
+
+function syncFullscreenButton() {
+  const on = isFullscreen();
+  fsButton.setAttribute('aria-label', on ? 'Exit fullscreen' : 'Fullscreen');
+  fsButton.title = on ? 'Exit fullscreen (F or Esc)' : 'Fullscreen (F)';
+}
+
+async function enterFullscreen() {
+  const request = stage.requestFullscreen || stage.webkitRequestFullscreen;
+  if (request) {
+    try {
+      await request.call(stage, { navigationUI: 'hide' });
+      // Phones: turn sideways to fill the screen. Only allowed while fullscreen, and not everywhere.
+      screen.orientation?.lock?.('landscape').catch(() => {});
+      return;
+    } catch {}
+  }
+  setExpanded(true); // no element fullscreen (iPhone): cover the page instead
+}
+
+function exitFullscreen() {
+  if (fsElement()) {
+    screen.orientation?.unlock?.();
+    (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+  }
+  setExpanded(false);
+}
+
+const toggleFullscreen = () => (isFullscreen() ? exitFullscreen() : enterFullscreen());
+
+fsButton.onclick = toggleFullscreen;
+canvas.addEventListener('dblclick', toggleFullscreen);
+document.addEventListener('fullscreenchange', syncFullscreenButton);
+document.addEventListener('webkitfullscreenchange', syncFullscreenButton);
+document.addEventListener('keydown', (e) => {
+  if (e.target.closest?.('input, select, textarea') || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === 'f' || e.key === 'F') toggleFullscreen();
+  else if (e.key === 'Escape' && stage.classList.contains('expanded')) setExpanded(false);
+});
+
+// ---------------------------------------------------------------------------
 // Settings
 
 $('res').onchange = (e) => setResolution(e.target.value);

@@ -65,6 +65,9 @@ which is a later step.
   page asks for a screen wake lock, but don't switch apps on the host phone during a session.
 - If a player's phone drops off wifi briefly, they keep their avatar for about 6 seconds while
   it reconnects.
+- To see the room fullscreen on the host, tap the button in the corner of the view, double-click
+  it, or press F. This changes only how the picture is shown, so the TVs aren't affected. On
+  Android the phone also switches to landscape.
 - On the host page you can lower the resolution or turn off shadows if the phone gets hot. A
   mid-range phone handles 720p at 30 fps.
 - The controller also works from a laptop keyboard: WASD or the arrow keys to move, Space to jump,
