@@ -118,11 +118,7 @@ function paintSheet() {
     }
   }
   cx.putImageData(img, 0, 0);
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.magFilter = tex.minFilter = THREE.NearestFilter;
-  tex.generateMipmaps = false;
-  return tex;
+  return c;
 }
 
 // ---------------------------------------------------------------------------
@@ -231,33 +227,23 @@ function buildParts() {
   return { torso, legs, head, ears, tail };
 }
 
-let sharedModel = null;
+// The painted sheet and the vertex data are plain data, so they're made once and shared. GPU
+// objects are not: each scene builds its own, because switching scenes disposes the old one's.
+let shared = null;
 
 // Builds the cat's scene graph. Facing +z like the player avatars, so root.rotation.y = heading.
-function createCatModel(scale) {
-  if (!sharedModel) {
-    sharedModel = {
-      parts: buildParts(),
-      mat: (() => {
-        const map = paintSheet();
-        // A little self-light keeps the white fur white under the room's purple fill.
-        return new THREE.MeshStandardMaterial({ map, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0.12, roughness: 0.9, side: THREE.DoubleSide });
-      })(),
-      geos: new Map(),
-    };
-  }
-  const { parts, mat, geos } = sharedModel;
+// The scene supplies the material, so the cat matches however that scene is drawn.
+function createCatModel(scale, makeMaterial) {
+  if (!shared) shared = { parts: buildParts(), sheet: paintSheet() };
+  const { parts } = shared;
+  const mat = makeMaterial(shared.sheet);
   const mesh = (g, piv = [0, 0, 0]) => {
-    let geo = geos.get(g);
-    if (!geo) {
-      const p = g.p.map((x, i) => x - piv[i % 3]);
-      geo = new THREE.BufferGeometry();
-      geo.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
-      geo.setAttribute('normal', new THREE.Float32BufferAttribute(g.n, 3));
-      geo.setAttribute('uv', new THREE.Float32BufferAttribute(g.u, 2));
-      geo.computeBoundingSphere();
-      geos.set(g, geo);
-    }
+    const p = g.p.map((x, i) => x - piv[i % 3]);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(g.n, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(g.u, 2));
+    geo.computeBoundingSphere();
     const m = new THREE.Mesh(geo, mat);
     m.castShadow = true;
     m.receiveShadow = true;
@@ -304,13 +290,11 @@ function createCatModel(scale) {
 // ---------------------------------------------------------------------------
 // AI
 
-const SCALE = 1.6;            // a touch bigger than life so it reads on a TV across the room
 export const CAT_R = 0.3;     // collision radius on the floor
 const WALK = 1.2;
 const TROT = 2.6;
 const RUN = 4.4;              // a little slower than a player, so a determined player can catch up
 const GRAVITY = -20;
-const HOME_Y = HIP[1] * SCALE;
 
 const damp = (rate, dt) => 1 - Math.exp(-rate * dt);
 const wrapAngle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -321,17 +305,16 @@ const pick = (weights) => {
   return weights[0][0];
 };
 
-// Places in the room a cat might like to curl up.
-const NAP_SPOTS = [[0, -2.6], [5.2, -6.1], [-7.8, -5.6], [7.4, 3.1], [-2, 1.5]];
-
 export class Cat {
-  constructor(world, room) {
+  constructor(world) {
     this.world = world;
-    this.room = room;
-    this.m = createCatModel(SCALE);
+    this.room = world.room;
+    this.m = createCatModel(world.catScale(), (sheet) => world.catMaterial(sheet));
     world.scene.add(this.m.root);
+    this.shadow = world.groundShadow(0.75);
 
-    this.pos = new THREE.Vector3(1.5, 0, -1.2);
+    const start = this.randomSpot({ x: 1.5, z: -1.2 }, 0.3);
+    this.pos = new THREE.Vector3(start.x, 0, start.z);
     this.vel = new THREE.Vector3();
     this.vy = 0;
     this.facing = -0.6;
@@ -359,6 +342,15 @@ export class Cat {
     this.t = Math.random() * 10;
     this.glance = { yaw: 0, t: 0 };
     this.zz = 0;
+  }
+
+  // Carries on from the cat of the scene being switched away from.
+  adopt(old) {
+    this.pos.copy(old.pos);
+    this.pos.y = 0;
+    this.world.resolve(this.pos, CAT_R);
+    this.facing = old.facing;
+    this.setState('sit', rand(1, 3));
   }
 
   // --- reactions the world reports ---------------------------------------
@@ -417,7 +409,7 @@ export class Cat {
       const p = { x: Math.max(minX + 0.6, Math.min(maxX - 0.6, x)), z: Math.max(minZ + 0.6, Math.min(maxZ - 0.6, z)) };
       if (this.world.colliders.every((c) => !this.world.overlaps(c, p, CAT_R + 0.25))) return p;
     }
-    return { x: 0, z: 1 };
+    return near ? this.randomSpot() : { x: 0, z: 1 };
   }
 
   // --- behaviours ----------------------------------------------------------
@@ -437,8 +429,9 @@ export class Cat {
         this.setState('sit', rand(2, 5));
         break;
       case 'nap': {
-        const [x, z] = NAP_SPOTS[Math.floor(Math.random() * NAP_SPOTS.length)];
-        this.setState('to-nap', 15, this.randomSpot({ x, z }, 0.5), WALK);
+        const spots = this.world.catNapSpots();
+        const spot = spots.length ? spots[Math.floor(Math.random() * spots.length)] : null;
+        this.setState('to-nap', 15, spot ? this.randomSpot({ x: spot[0], z: spot[1] }, 0.5) : this.randomSpot(), WALK);
         break;
       }
       case 'play':
@@ -654,6 +647,10 @@ export class Cat {
     m.hip.rotation.z = 0.32 * sit + run * 0.08 * Math.sin(this.gait);
     m.root.position.set(this.pos.x, this.pos.y, this.pos.z);
     m.root.rotation.y = this.facing;
+    if (this.shadow) {
+      this.shadow.position.set(this.pos.x, 0.02, this.pos.z);
+      this.shadow.scale.setScalar(0.75 * Math.max(0.5, 1 - this.pos.y * 0.6));
+    }
 
     this.bat = Math.max(0, this.bat - dt * 3);
     for (const leg of m.legs) {

@@ -13,6 +13,10 @@
     <div class="stage">
       <canvas id="view" aria-label="Live view of the room, as the TVs see it"></canvas>
       <div id="stage-note" class="stage-note" hidden></div>
+      <button id="fullscreen" class="stage-btn" type="button" aria-label="Fullscreen" title="Fullscreen (F)">
+        <svg class="icon-enter" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg>
+        <svg class="icon-exit" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5"/></svg>
+      </button>
     </div>
 
     <section class="card">
@@ -37,6 +41,7 @@
 
     <section class="card">
       <h2>Settings</h2>
+      <label class="row">Scene <select id="scene"></select></label>
       <label class="row">Resolution
         <select id="res">
           <option value="540">960 × 540</option>
@@ -50,7 +55,7 @@
           <option value="60">60 fps</option>
         </select>
       </label>
-      <label class="row">Shadows <input type="checkbox" id="shadows" checked></label>
+      <label class="row">Shadows (cozy room) <input type="checkbox" id="shadows" checked></label>
       <label class="row">Show join code on TV <input type="checkbox" id="hud" checked></label>
       <p class="muted" id="perf">–</p>
     </section>
